@@ -1,0 +1,76 @@
+{
+  "name": "llbot-plugin-qq-channel",
+  "version": "0.1.0",
+  "description": "LLBot 腾讯频道：Token 或官方 CLI 扫码授权，支持频道/版块、发帖、评论、点赞、删帖和成员管理。",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "webui",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/index.js && node --check src/cli.js && node --check src/store.js && node --check src/format.js && node --check src/web-api.js && node --check src/ai-tools.js && node --check webui/index.js"
+  },
+  "keywords": [
+    "llbot",
+    "qq",
+    "qq-channel",
+    "tencent-channel",
+    "guild",
+    "plugin"
+  ],
+  "author": {
+    "name": "简单么么熊",
+    "url": "https://github.com/1023286457"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1023286457/lucky-lillia-plugin-qq-channel.git"
+  },
+  "license": "CC-BY-NC-ND-4.0",
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "peerDependencies": {
+    "@luckylillia-dev/plugin-sdk": "^1.1.0"
+  },
+  "devDependencies": {
+    "@luckylillia-dev/plugin-sdk": "^1.3.3"
+  },
+  "llbot": {
+    "title": {
+      "zh": "腾讯频道",
+      "en": "Tencent Channel"
+    },
+    "description": "通过 Token 或官方 CLI 扫码授权管理腾讯频道：频道搜索/手动添加、发帖、评论、点赞、删帖、成员禁言/踢人、多版块绑定、操作记录和 LLM 工具。",
+    "category": "tool",
+    "icon": "message-square",
+    "details": "docs/details.md",
+    "webui": "webui/index.js",
+    "preview": false,
+    "hidden": false,
+    "service": {
+      "required": [
+        "bots",
+        "commands"
+      ],
+      "optional": [
+        "webuiServer",
+        "tools"
+      ],
+      "implements": [],
+      "labels": {
+        "webuiServer": "插件 WebUI 后端接口",
+        "tools": "LLM 工具服务"
+      }
+    }
+  }
+}
