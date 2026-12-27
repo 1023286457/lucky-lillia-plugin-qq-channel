@@ -1,6 +1,8 @@
 import { createElement as h, useCallback, useEffect, useState } from 'react'
 import { SchemaForm, usePluginConfig, usePluginContext } from '@luckylillia-dev/plugin-sdk/webui'
 
+let webuiCsrfToken = ''
+
 const CSS = `
 .qqc-root { color: var(--text-primary, #f5f7fb); padding: 4px 2px 28px; }
 .qqc-hero { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px; }
@@ -436,9 +438,19 @@ function ManagerPage() {
   const [refreshing, setRefreshing] = useState(false)
 
   const api = useCallback(async (path, options = {}) => {
+    const method = String(options.method || 'GET').toUpperCase()
+    if (method !== 'GET' && method !== 'HEAD' && !webuiCsrfToken) {
+      const bootstrap = await ctx.fetch('/api/qq-channel/status', { headers: { 'Content-Type': 'application/json' } })
+      const payload = await bootstrap.json().catch(() => null)
+      if (bootstrap.ok && payload?.success && payload.data?.csrfToken) webuiCsrfToken = payload.data.csrfToken
+    }
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) }
+    if (method !== 'GET' && method !== 'HEAD' && webuiCsrfToken) {
+      headers['X-QQ-Channel-CSRF'] = webuiCsrfToken
+    }
     const response = await ctx.fetch(`/api/qq-channel${path}`, {
       ...options,
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      headers,
       body: options.body ? JSON.stringify(options.body) : options.body,
     })
     let payload = null
@@ -446,6 +458,7 @@ function ManagerPage() {
     if (!response.ok || payload?.success === false) {
       throw new Error(payload?.message || `HTTP ${response.status}`)
     }
+    if (payload?.data?.csrfToken) webuiCsrfToken = payload.data.csrfToken
     return payload.data
   }, [ctx])
 
@@ -490,7 +503,7 @@ function ManagerPage() {
     h('div', { className: 'qqc-hero' },
       h('div', null,
         h('h2', { className: 'qqc-title' }, '腾讯频道'),
-        h('p', { className: 'qqc-sub' }, 'Token 与扫码授权、频道版块绑定、发帖位置和最近操作记录。版本 0.1.0。')),
+        h('p', { className: 'qqc-sub' }, 'Token 与扫码授权、频道版块绑定、发帖位置和最近操作记录。版本 0.1.1。')),
       h('div', { className: 'qqc-bot' },
         h('label', { className: 'qqc-muted' }, '管理的 LLBot 账号'),
         h('select', {

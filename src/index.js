@@ -44,19 +44,15 @@ export const Config = Schema.object({
     channelName: Schema.string().default('').description('版块名称（仅用于展示）'),
   })).role('table').default([]).description('多发帖位置；第一个为主位置。'),
   extraAdmins: Schema.array(Schema.string()).role('table').default([])
-    .description('额外管理员：LLBot 主人、QQ 官方管理员之外，还可填写 QQ 号、openid、频道 ID 或会话标识，一行一个。'),
+    .description('可选：在 LLBot 已判定为管理员后追加校验的 QQ 号、openid、频道 ID 或会话标识，一行一个；不会绕过 LLBot 的管理员权限检查。'),
   commandWhitelist: Schema.array(Schema.string()).role('table').default([])
     .description('可用会话白名单：群 ID、频道 ID、QQ 官方会话标识等，一行一个；留空表示不限制。'),
-  commandsAdminOnly: Schema.boolean().default(false)
-    .description('开启后，发帖、评论、点赞、绑定以外的普通写操作也仅允许管理员；默认关闭，与旧版一致。'),
-  dangerOpen: Schema.boolean().default(false)
-    .description('开启后允许所有人执行删帖、禁言、踢人、改发帖位置等危险操作。默认关闭；误删和误踢通常不可恢复。'),
   cacheTtlSeconds: Schema.natural().min(30).default(600).description('频道和版块列表缓存秒数，最低 30 秒。'),
   timeoutSeconds: Schema.natural().min(15).default(90).description('单次 CLI 调用超时秒数。'),
 })
 
 const COMMAND_HELP = [
-  '📣 腾讯频道 v0.1.0',
+  '📣 腾讯频道 v0.1.1',
   '',
   '【登录与状态】',
   '频道登录 [重新]｜频道登录完成｜频道状态',
@@ -77,7 +73,7 @@ const COMMAND_HELP = [
   '【记录】',
   '频道记录 [条数]',
   '',
-  '说明：删帖、禁言、踢人和改绑定默认仅管理员；危险写操作需带“确认”。独立 WebUI 可管理扫码/Token、手动添加/搜索频道、频道位置和操作记录；已注册供 AI 调用的 LLM 工具；AI 写作、定时任务、图片上传和批量互动尚未迁移。',
+  '说明：查询类指令对所有人开放；登录/扫码、发帖、评论、点赞、删帖、成员管理和发帖位置修改均仅管理员可用（LLBot 主人或群/频道管理员，受 LLBot 指令权限体系约束）。发帖只发送到当前主位置，不会遍历全部位置。删帖、踢人需带“确认”。独立 WebUI 可管理扫码/Token、手动添加/搜索频道、频道位置和操作记录；已注册供 AI 调用的 LLM 工具；AI 写作、定时任务、图片上传和批量互动尚未迁移。',
 ].join('\n')
 
 const COMMAND_DESCRIPTIONS = {
@@ -359,13 +355,9 @@ export async function apply(ctx, config = {}) {
 
   function permissionDenied(session, level) {
     const admin = isAdmin(session)
-    if (level === 'danger') {
-      if (admin || config.dangerOpen === true) return ''
-      return '这条指令涉及删帖、禁言、踢人或修改发帖位置，默认仅管理员可用。可在插件配置添加额外管理员，或开启“危险指令对所有人开放”。'
-    }
-    if (level === 'write') {
-      if (admin || config.commandsAdminOnly !== true) return ''
-      return '发帖、评论等写操作当前仅管理员可用；可关闭“发帖指令仅管理员”恢复为所有人可用。'
+    if (level === 'danger' || level === 'write') {
+      if (admin) return ''
+      return '登录/扫码、发帖、评论、点赞、删帖、成员管理和修改发帖位置仅管理员可用（LLBot 主人或群/频道管理员）。'
     }
     return ''
   }
@@ -425,15 +417,24 @@ export async function apply(ctx, config = {}) {
     if (!keyword) throw new Error('请提供成员昵称、@成员，或 10 位以上的频道用户 ID。')
 
     const members = await cli.searchMembers(guildId, keyword)
-    const normalized = members.map(normalizeMember)
-    const exact = normalized.find((item) => item.nickname && item.nickname.toLowerCase() === keyword.toLowerCase())
-      || normalized.find((item) => item.tinyId === raw)
-      || normalized.find((item) => item.nickname && item.nickname.toLowerCase().includes(keyword.toLowerCase()))
-      || normalized[0]
-    if (!exact?.tinyId) {
-      throw new Error(`没有在该频道找到“${keyword}”对应的成员；请确认昵称，或直接提供频道用户 ID。`)
+    const normalized = members.map(normalizeMember).filter((item) => item.tinyId)
+    const lower = keyword.toLowerCase()
+    const exact = normalized.filter((item) => (
+      item.tinyId === raw ||
+      (item.nickname && item.nickname.trim().toLowerCase() === lower)
+    ))
+    const unique = [...new Map(exact.map((item) => [item.tinyId, item])).values()]
+    if (unique.length === 1) return { tinyId: unique[0].tinyId, name: unique[0].nickname || keyword }
+    if (unique.length > 1) {
+      const choices = unique.slice(0, 5).map((item) => `${item.nickname || '未命名'}（${item.tinyId}）`).join('、')
+      throw new Error(`找到多个完全匹配“${keyword}”的成员：${choices}。请直接提供频道用户 ID，避免误操作。`)
     }
-    return { tinyId: exact.tinyId, name: exact.nickname || keyword }
+    const candidates = normalized
+      .filter((item) => item.nickname && item.nickname.toLowerCase().includes(lower))
+      .slice(0, 5)
+      .map((item) => `${item.nickname}（${item.tinyId}）`)
+    const hint = candidates.length ? `相近成员：${candidates.join('、')}。` : ''
+    throw new Error(`没有精确匹配到成员“${keyword}”。${hint}请提供完整昵称或 10 位以上的频道用户 ID；插件不会自动选择模糊匹配结果。`)
   }
 
   function formatGuilds(guilds) {
@@ -474,7 +475,10 @@ export async function apply(ctx, config = {}) {
   async function runCommand(name, level, handler) {
     commandPrefixes.add(name)
     for (const alias of COMMAND_ALIASES[name] || []) commandPrefixes.add(alias)
-    const command = ctx.command(`${name} [text:text]`, COMMAND_DESCRIPTIONS[name] || '腾讯频道指令', { authority: 'everyone' })
+    // 查询类命令对所有人开放；写操作与危险操作向 LLBot 声明为 admin 权限，
+    // action 内还会再次校验管理员身份，避免宿主覆盖权限后绕过。
+    const authority = level === 'read' ? 'everyone' : 'admin'
+    const command = ctx.command(`${name} [text:text]`, COMMAND_DESCRIPTIONS[name] || '腾讯频道指令', { authority })
     const action = command.action(async (argv, textArg = '') => {
       const session = argv.session
       if (!session) return
@@ -649,28 +653,27 @@ export async function apply(ctx, config = {}) {
     const targets = (store.state.targets?.length ? store.state.targets : [currentGuildTarget(session, store)]).filter((x) => x.guildId)
     if (!targets.length) return '还没有发帖位置。请先发送「频道绑定 频道ID 版块ID」，或在 QQ 频道会话中触发。'
 
-    const results = []
-    for (const target of targets) {
-      try {
-        const data = await cli.publishFeed({
-          guildId: target.guildId,
-          channelId: target.channelId,
-          title,
-          content,
-          markdown: Boolean(title),
-        })
-        const feedId = String(pick(data, ['feed_id', 'feedId', 'id'], ''))
-        const url = extractShareUrl(data)
-        if (feedId && !store.state.ownFeeds.includes(feedId)) store.state.ownFeeds.unshift(feedId)
-        store.addRecord('发帖', `${target.guildName || target.guildId}/${target.channelName || target.channelId}: ${title || truncate(content, 40)}`, true)
-        results.push(`✅ ${target.guildName || target.guildId}/${target.channelName || target.channelId}\n${url || (feedId ? `帖子 ID：${feedId}` : '发布成功')}`)
-      } catch (error) {
-        store.addRecord('发帖', `${target.guildId}/${target.channelId}: ${error.message}`, false)
-        results.push(`❌ ${target.guildName || target.guildId}: ${error.message}`)
-      }
+    // 安全策略：一次只向当前主位置发帖，不遍历全部已保存位置，避免一条指令在多个频道扩散。
+    const target = primaryTarget(store).guildId ? primaryTarget(store) : targets[0]
+    try {
+      const data = await cli.publishFeed({
+        guildId: target.guildId,
+        channelId: target.channelId,
+        title,
+        content,
+        markdown: Boolean(title),
+      })
+      const feedId = String(pick(data, ['feed_id', 'feedId', 'id'], ''))
+      const url = extractShareUrl(data)
+      if (feedId && !store.state.ownFeeds.includes(feedId)) store.state.ownFeeds.unshift(feedId)
+      store.addRecord('发帖', `${target.guildName || target.guildId}/${target.channelName || target.channelId}: ${title || truncate(content, 40)}`, true)
+      await store.save()
+      return `✅ ${target.guildName || target.guildId}/${target.channelName || target.channelId}\n${url || (feedId ? `帖子 ID：${feedId}` : '发布成功')}`
+    } catch (error) {
+      store.addRecord('发帖', `${target.guildId}/${target.channelId}: ${error.message}`, false)
+      await store.save()
+      return `❌ ${target.guildName || target.guildId}: ${error.message}`
     }
-    await store.save()
-    return results.join('\n\n')
   })
 
   async function getFeedPage(target, page, store) {
@@ -811,21 +814,27 @@ export async function apply(ctx, config = {}) {
     if (!guild.guildId) return '请先绑定频道，或在该频道会话中发送命令。'
     const parsed = memberTargetText(text)
     if (!parsed.target) return '请提供成员昵称、@成员或频道用户 ID。'
+    if (action === 'kick' && !parsed.needsConfirm) return `踢人不可撤销。确认执行请发送：频道踢人 ${parsed.target} 确认`
     const mentionName = extractAtName(session, parsed.target)
     const member = parseMemberTarget(`${parsed.target} ${mentionName}`, session.elements)
     const resolved = await resolveTinyId(session, guild.guildId, member)
     if (action === 'mute') {
       const seconds = parseDuration(parsed.rest || duration || '10分')
       await cli.muteMember({ guildId: guild.guildId, tinyId: resolved.tinyId, seconds })
+      store.addRecord('禁言', `${resolved.name}（${resolved.tinyId}）${seconds} 秒`, true)
+      await store.save()
       return `✅ 已禁言 ${resolved.name} ${seconds >= 86400 ? `${Math.round(seconds / 86400)}天` : `${Math.round(seconds / 60)}分钟`}`
     }
     if (action === 'unmute') {
       await cli.muteMember({ guildId: guild.guildId, tinyId: resolved.tinyId, seconds: 0 })
+      store.addRecord('解禁', `${resolved.name}（${resolved.tinyId}）`, true)
+      await store.save()
       return `✅ 已解除 ${resolved.name} 的禁言`
     }
     if (action === 'kick') {
-      if (!parsed.needsConfirm) return `踢人不可撤销。确认执行请发送：频道踢人 ${parsed.target} 确认`
       await cli.kickMember({ guildId: guild.guildId, tinyId: resolved.tinyId })
+      store.addRecord('踢人', `${resolved.name}（${resolved.tinyId}）`, true)
+      await store.save()
       return `✅ 已将 ${resolved.name} 移出频道`
     }
     return '未知成员操作。'

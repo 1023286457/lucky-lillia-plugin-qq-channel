@@ -81,6 +81,7 @@ export function resolveCliPath(configuredPath = '', env = process.env) {
 
   if (process.platform === 'win32') {
     candidates.push(
+      path.join(appData, 'npm', 'node_modules', 'tencent-channel-cli-win32-x64', 'bin', 'tencent-channel-cli.exe'),
       path.join(appData, 'npm', 'tencent-channel-cli.cmd'),
       path.join(home, 'qqcli', 'node_modules', '.bin', 'tencent-channel-cli.cmd'),
       path.join(home, 'qqcli', 'node_modules', 'tencent-channel-cli-win32-x64', 'bin', 'tencent-channel-cli.exe'),
@@ -98,6 +99,30 @@ export function resolveCliPath(configuredPath = '', env = process.env) {
     if (candidate && fs.existsSync(candidate)) return candidate
   }
   return findInPath('tencent-channel-cli') || ''
+}
+
+export function resolveCliInvocation(cliPath, platform = process.platform) {
+  const target = String(cliPath || '').trim()
+  if (!target) return { command: '', argsPrefix: [], shell: false }
+
+  // Windows 的 npm 全局 .cmd 包装脚本会经过 cmd.exe 解析参数；用户可控参数一旦进入
+  // shell 就可能变成命令注入。这里改为直接启动同目录下的原生二进制或 Node 入口，
+  // 全程使用参数数组、shell:false。
+  if (platform === 'win32' && /\.(cmd|bat)$/i.test(target)) {
+    const dir = path.dirname(target)
+    const exeCandidates = [
+      path.join(dir, 'node_modules', 'tencent-channel-cli-win32-x64', 'bin', 'tencent-channel-cli.exe'),
+      path.join(dir, 'node_modules', 'tencent-channel-cli', 'node_modules', 'tencent-channel-cli-win32-x64', 'bin', 'tencent-channel-cli.exe'),
+    ]
+    for (const candidate of exeCandidates) {
+      if (fs.existsSync(candidate)) return { command: candidate, argsPrefix: [], shell: false }
+    }
+    const nodeEntry = path.join(dir, 'node_modules', 'tencent-channel-cli', 'bin', 'tencent-channel-cli')
+    if (fs.existsSync(nodeEntry)) return { command: process.execPath, argsPrefix: [nodeEntry], shell: false }
+    return { command: '', argsPrefix: [], shell: false }
+  }
+
+  return { command: target, argsPrefix: [], shell: false }
 }
 
 export function hasStoredToken(home = os.homedir()) {
@@ -131,16 +156,26 @@ export class TencentChannelCli {
       })
     }
 
+    const invocation = resolveCliInvocation(this.path)
+    if (!invocation.command) {
+      throw new ChannelCliError('腾讯频道 CLI 是 Windows 包装脚本，但未找到其 Node/原生入口。请在插件配置中填写 tencent-channel-cli.exe 或可执行入口的完整路径。', {
+        code: 'CLI_NOT_FOUND',
+      })
+    }
+    if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))) {
+      throw new ChannelCliError('频道 CLI 参数无效。', { code: 'INVALID_ARGS' })
+    }
+
     const env = { ...process.env }
     if (useToken && this.token) env[AUTH_ENV_KEY] = this.token
     else delete env[AUTH_ENV_KEY]
 
-    const finalArgs = [...args, '--json']
-    const child = spawn(this.path, finalArgs, {
+    const finalArgs = [...invocation.argsPrefix, ...args, '--json']
+    const child = spawn(invocation.command, finalArgs, {
       cwd: this.home,
       env,
       windowsHide: true,
-      shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(this.path),
+      shell: false,
       stdio: ['pipe', 'pipe', 'pipe'],
     })
 

@@ -31,19 +31,36 @@ test('danger command is denied for a non-admin by default', async () => {
   try {
     const replies = await bot.receive('频道绑定 123456')
     assert.equal(replies.length, 1)
-    assert.match(replies[0], /管理员/)
+    assert.match(replies[0], /权限/)
+    const commands = app.ctx.commands.list()
+    const bind = commands.find((command) => command.name === '频道绑定')
+    assert.equal(bind.defaultAuthority, 'admin')
+    const help = commands.find((command) => command.name === '频道帮助')
+    assert.equal(help.defaultAuthority, 'everyone')
   } finally {
     await app.dispose()
   }
 })
 
-test('extra admin id can pass danger permission', async () => {
+test('write and login commands are declared admin-only', async () => {
+  const { app, bot } = await setup()
+  try {
+    for (const text of ['频道发帖 测试', '频道登录', '频道评论 123 测试', '频道踢人 某人 确认']) {
+      const replies = await bot.receive(text)
+      assert.equal(replies.length, 1, text)
+      assert.match(replies[0], /权限/, text)
+    }
+  } finally {
+    await app.dispose()
+  }
+})
+
+test('extra admin id does not bypass LLBot admin authority', async () => {
   const { app, bot } = await setup({ extraAdmins: ['user-1'] })
   try {
     const replies = await bot.receive('频道绑定 123456', { userId: 'user-1' })
     assert.equal(replies.length, 1)
-    // CLI 未安装时应进入业务错误，而不是权限拒绝。
-    assert.doesNotMatch(replies[0], /默认仅管理员/)
+    assert.match(replies[0], /权限/)
   } finally {
     await app.dispose()
   }

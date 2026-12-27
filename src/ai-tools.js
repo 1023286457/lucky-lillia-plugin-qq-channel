@@ -121,11 +121,23 @@ async function resolveMember(cli, guildId, member) {
   if (/^\d{10,}$/.test(raw)) return raw
   if (!raw) throw new Error('请提供成员昵称或频道用户 ID。')
   const members = (await cli.searchMembers(guildId, raw)).map(normalizeMember).filter((item) => item.tinyId)
-  const exact = members.find((item) => item.nickname && item.nickname.toLowerCase() === raw.toLowerCase())
-    || members.find((item) => item.nickname && item.nickname.toLowerCase().includes(raw.toLowerCase()))
-    || members[0]
-  if (!exact?.tinyId) throw new Error(`没有在该频道找到“${raw}”对应的成员。`)
-  return exact.tinyId
+  const lower = raw.toLowerCase()
+  const exact = members.filter((item) => (
+    item.tinyId === raw ||
+    (item.nickname && item.nickname.trim().toLowerCase() === lower)
+  ))
+  const unique = [...new Map(exact.map((item) => [item.tinyId, item])).values()]
+  if (unique.length === 1) return unique[0].tinyId
+  if (unique.length > 1) {
+    const choices = unique.slice(0, 5).map((item) => `${item.nickname || '未命名'}（${item.tinyId}）`).join('、')
+    throw new Error(`找到多个完全匹配“${raw}”的成员：${choices}。请直接提供频道用户 ID，避免误操作。`)
+  }
+  const candidates = members
+    .filter((item) => item.nickname && item.nickname.toLowerCase().includes(lower))
+    .slice(0, 5)
+    .map((item) => `${item.nickname}（${item.tinyId}）`)
+  const hint = candidates.length ? `相近成员：${candidates.join('、')}。` : ''
+  throw new Error(`没有精确匹配到成员“${raw}”。${hint}请提供完整昵称或频道用户 ID；插件不会自动选择模糊匹配结果。`)
 }
 
 export function registerChannelTools(ctx, deps) {

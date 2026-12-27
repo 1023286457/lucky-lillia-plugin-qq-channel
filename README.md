@@ -2,18 +2,18 @@
 
 面向 **LLBot** 的独立腾讯频道管理插件。它与 AstrBot 旧版 `astrbot_plugin_qq_channel` 完全分离：旧目录、旧配置和旧数据不会被修改或覆盖。
 
-当前版本：**0.1.0**。
+当前版本：**0.1.1**。
 
 ## 功能范围
 
 - Token 与扫码两种授权方式。
-- 频道、版块列表，多发帖位置绑定与切换。
+- 频道、版块列表，多位置保存与主位置切换（发帖只作用于当前主位置，不批量群发）。
 - 支持按频道号手动添加频道，或按名称搜索公开频道后点击添加。
 - 提供 LLM 工具（`ctx.tools`/`ctx.tool`）：频道查询、搜索、版块读取、发帖、评论、点赞、删帖和成员管理；写操作默认需要主人批准。
 - 短贴、Markdown 长贴发布。
 - 帖子列表、翻页、详情、评论、点赞/取消赞、删帖。
 - 成员搜索、禁言、解禁、踢人。
-- 操作记录、会话白名单、额外管理员和危险操作确认。
+- 操作记录、会话白名单、管理员权限控制和危险操作确认。
 - 独立 WebUI 管理页：Token 配置、扫码授权、频道/版块绑定、发帖位置切换与操作记录。
 - 每个 LLBot Bot 实例独立保存发帖位置、翻页游标和操作记录。
 
@@ -57,20 +57,20 @@ npm install -g tencent-channel-cli
 如果 CLI 不在 PATH，可在插件配置“CLI 路径”中填写完整路径，例如 Windows：
 
 ```text
-C:\Users\你的用户名\AppData\Roaming\npm\tencent-channel-cli.cmd
+C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-win32-x64\bin\tencent-channel-cli.exe
 ```
 
-插件会优先使用该路径；留空时会尝试 PATH、npm 全局目录、`%USERPROFILE%\qqcli` 等常见位置。
+也可以填写 npm 生成的 `tencent-channel-cli.cmd`：插件会解析出同目录下的原生 `.exe` 或 `tencent-channel-cli` Node 入口并直接启动，**不会通过 cmd/PowerShell 解析用户参数**，避免命令注入。插件留空时会尝试 PATH、npm 全局目录、`%USERPROFILE%\qqcli` 等常见位置。
 
 ## 独立管理页
 
-安装并启用后，LLBot 侧边栏会出现“腾讯频道”页面（版本仍为 `0.1.0`）。页面分为：
+安装并启用后，LLBot 侧边栏会出现“腾讯频道”页面（版本 `0.1.1`）。页面分为：
 
 - **登录与 Token**：切换自动/Token/扫码模式、编辑 CLI 路径和密钥、生成二维码、轮询扫码结果、查看 CLI/登录状态。
 - **频道与位置**：读取频道和版块、按频道号添加频道、按名称搜索频道并添加、绑定或切换主位置、追加/移除发帖位置。
 - **操作记录**：查看最近 100 条发帖、评论、删帖、成员操作和绑定记录。
 
-页面通过 LLBot 登录态调用插件自己的 `/api/qq-channel/*` 接口；Token 只写入 LLBot 配置，不会在页面中明文回显。若 LLBot 版本没有 `webuiServer` 服务，聊天指令仍可使用，但独立管理页的后端接口不可用。
+**WebUI 鉴权说明**：页面接口挂载在 `/api/qq-channel`，由 LLBot 的 WebUI 登录态统一保护（不是公开路由）。所有修改类 POST 请求还会额外校验 `Content-Type: application/json` 和独立的 `X-QQ-Channel-CSRF` 令牌；令牌由登录后的 `/status` 接口下发，仅保存在当前页面内存中。Token 只写入 LLBot 配置，不会在页面中明文回显。若 LLBot 版本没有 `webuiServer` 服务，聊天指令仍可使用，但独立管理页的后端接口不可用。
 
 ## 安装 LLBot 插件
 
@@ -87,7 +87,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\tencent-channel-cli.cmd
 
    ```powershell
    Compress-Archive -Path src,webui,docs,README.md,LICENSE,package.json `
-     -DestinationPath ..\llbot-plugin-qq-channel-0.1.0.zip -Force
+     -DestinationPath ..\llbot-plugin-qq-channel-0.1.1.zip -Force
    ```
 
 3. 打开 LLBot WebUI。
@@ -104,7 +104,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\tencent-channel-cli.cmd
 npm install llbot-plugin-qq-channel
 ```
 
-发布到 npm 后，也可以在 LLBot 插件市场搜索安装。当前版本尚未发布到 npm 或 LLBot 市场。
+发布到 npm 后，也可以在 LLBot 插件市场搜索安装（当前 npm 版本为 0.1.1，市场收录状态以 LLBot 插件市场为准）。
 
 ## 配置项
 
@@ -115,14 +115,12 @@ npm install llbot-plugin-qq-channel
 | `defaultGuildId` | 默认频道 ID。 |
 | `defaultChannelId` | 默认版块 ID。 |
 | `targets` | 多个发帖位置，可在 WebUI 表格中维护。 |
-| `extraAdmins` | 额外管理员 QQ 号、openid、频道 ID 或会话标识。 |
+| `extraAdmins` | 可选：LLBot 已判定管理员后再追加校验的用户标识；不会绕过 LLBot 的 admin 权限。 |
 | `commandWhitelist` | 允许使用指令的群、频道、会话或 QQ 官方会话标识；留空不限制。 |
-| `commandsAdminOnly` | 写操作是否仅管理员可用，默认关闭。 |
-| `dangerOpen` | 是否允许所有人执行危险操作，默认关闭。 |
 | `cacheTtlSeconds` | 频道/版块缓存时间，默认 600 秒。 |
 | `timeoutSeconds` | 单次 CLI 调用超时，默认 90 秒。 |
 
-LLBot 主人、QQ 官方事件中可明确识别为管理员/频道主的身份，以及“额外管理员”列表中的账号可以执行管理员指令。QQ 官方机器人在群聊中的 `openid` 不一定等于 QQ 号；如果旧版配置里的是 QQ 号，需要以实际事件中的用户标识为准。
+**权限策略（0.1.1 起）**：查询类指令对所有人开放；扫码登录、发帖、评论、点赞、取消赞、删帖、成员管理和发帖位置修改均向 LLBot 声明为 `admin` 权限，仅 LLBot 主人或群/频道管理员可执行，不再提供“危险指令对所有人开放”开关。LLBot 主人身份来自 LLBot 指令配置；QQ 官方机器人在群聊中的 `openid` 不一定等于 QQ 号，需要以实际事件中的用户标识为准。
 
 ## 指令
 
@@ -164,6 +162,8 @@ LLBot 主人、QQ 官方事件中可明确识别为管理员/频道主的身份�
 
 长贴使用 `标题|正文`；没有标题时按短贴处理。正文包含 Markdown 标题、列表、链接等语法时，插件会按 Markdown 长贴提交。
 
+发帖只发送到当前主位置（可在 WebUI 切换主位置），不会遍历全部已保存位置；发帖、评论、点赞和取消赞均仅管理员可用。
+
 ### 成员
 
 ```text
@@ -175,7 +175,7 @@ LLBot 主人、QQ 官方事件中可明确识别为管理员/频道主的身份�
 
 时长支持 `10分`、`2小时`、`1天` 等格式；纯数字按分钟处理，最短为 60 秒。
 
-`@成员` 优先使用消息中的成员元素；如果只能拿到 QQ 官方 `openid`，而 CLI 需要频道用户 `tiny_id`，插件会尝试按昵称搜索。若成员没有昵称、昵称重复或接口不返回搜索结果，需要直接提供频道用户 ID。
+`@成员` 优先使用消息中的成员元素；如果只能拿到 QQ 官方 `openid`，而 CLI 需要频道用户 `tiny_id`，插件会按完整昵称搜索。**只接受精确昵称或频道用户 ID**；找不到精确匹配、存在同名或结果不明确时会直接报错并列出候选，不会回退到模糊匹配或第一个结果。
 
 ### 记录
 
@@ -197,11 +197,14 @@ Token 只通过当前 CLI 子进程环境变量传递，不写入操作记录、
 
 ## 安全边界
 
-- 删帖、踢人、禁言、修改绑定默认仅管理员可用。
-- 删帖和踢人需要在指令末尾明确写“确认”。
+- 写操作和危险操作（登录/扫码、发帖、评论、点赞、删帖、成员管理、改绑定）仅管理员可用，命令注册层与执行层双重校验；没有对所有人开放的危险开关。
+- 发帖只作用于当前主位置，不批量向全部绑定位置发送。
+- 删帖和踢人需要在指令末尾明确写“确认”；成员操作只接受精确昵称或用户 ID，歧义时拒绝执行。
+- CLI 调用只使用 `spawn`/`execFile` 参数数组且 `shell:false`；Windows 下自动绕开 `.cmd` 的 `cmd.exe` 参数解析，改用原生 `.exe` 或 Node 入口。
+- WebUI 接口位于 LLBot 登录态之后；修改类请求额外要求 JSON Content-Type 和独立 CSRF 令牌。
 - 写操作遇到限流时不会自动重试，避免网络超时时重复发帖、评论或踢人；请先查询结果再决定是否重试。
 - 插件不会读取或转发 QQ 消息中的验证码、Token、密码等内容。
-- 若开启 `dangerOpen` 或把不可信账号加入管理员，相当于授予其频道管理能力。
+- 将不可信账号设置为 LLBot 群/频道管理员或修改 LLBot 指令权限覆盖，等同于授予其频道管理能力，请谨慎配置。
 
 ## 本地测试
 

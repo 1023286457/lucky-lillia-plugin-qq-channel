@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { hasStoredToken } from './cli.js'
 import { pick } from './format.js'
 
@@ -10,7 +11,11 @@ function id(value) {
 function json(response, status = 200) {
   return new Response(JSON.stringify(response), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
   })
 }
 
@@ -73,6 +78,9 @@ export function registerChannelWebApi(ctx, deps) {
   if (!ctx.webuiServer?.route) return
 
   const { cli, config, getStore, hostDir, cache, clearCache, cached } = deps
+  // LLBot 会将 /api/* 路由放在 WebUI 登录态之后；这里再为所有修改类请求加一层
+  // 独立的 CSRF 能力令牌，页面需先从登录态下的 /status 读取，再放入请求头。
+  const csrfToken = randomBytes(32).toString('hex')
 
   function botEntries() {
     const bots = ctx.bots
@@ -134,6 +142,16 @@ export function registerChannelWebApi(ctx, deps) {
     const method = request.method.toUpperCase()
     let body = {}
     if (method !== 'GET' && method !== 'HEAD') {
+      const contentType = String(request.headers.get('content-type') || '').toLowerCase()
+      if (!contentType.startsWith('application/json')) {
+        return fail('修改类接口仅接受 application/json 请求。', 415, { code: 'JSON_REQUIRED' })
+      }
+      const provided = String(request.headers.get('x-qq-channel-csrf') || '').trim()
+      const expectedBuffer = Buffer.from(csrfToken, 'utf8')
+      const providedBuffer = Buffer.from(provided, 'utf8')
+      if (providedBuffer.length !== expectedBuffer.length || !timingSafeEqual(providedBuffer, expectedBuffer)) {
+        return fail('缺少或无效的 WebUI 请求校验令牌，请刷新管理页后重试。', 403, { code: 'CSRF_REQUIRED' })
+      }
       try {
         body = await request.json()
       } catch {
@@ -155,6 +173,7 @@ export function registerChannelWebApi(ctx, deps) {
           storeError = error?.message || 'Bot 数据目录暂不可用'
         }
         return ok({
+          csrfToken,
           bots: botList(),
           storeError,
           cli: {

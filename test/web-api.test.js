@@ -42,6 +42,23 @@ function setupApi() {
   return { handler, store, cli }
 }
 
+async function csrfFor(handler) {
+  const response = await handler(new Request('http://local/api/qq-channel/status'))
+  const body = await response.json()
+  return body.data.csrfToken
+}
+
+function postJson(handler, path, body, csrfToken) {
+  return handler(new Request(`http://local/api/qq-channel${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(csrfToken ? { 'X-QQ-Channel-CSRF': csrfToken } : {}),
+    },
+    body: JSON.stringify(body),
+  }))
+}
+
 test('WebUI status returns safe CLI and auth summary', async () => {
   const { handler } = setupApi()
   const response = await handler(new Request('http://local/api/qq-channel/status'))
@@ -53,15 +70,31 @@ test('WebUI status returns safe CLI and auth summary', async () => {
   assert.equal('token' in body.data.auth, false)
   assert.match(JSON.stringify(body), /tokenConfigured/)
   assert.match(body.data.storeError, /Bot|账号/)
+  assert.match(body.data.csrfToken, /^[a-f0-9]{64}$/)
+})
+
+test('WebUI write endpoints require the CSRF token and JSON content type', async () => {
+  const { handler } = setupApi()
+  const missing = await postJson(handler, '/bind', { botSid: 'qq:10001', guildId: 'g1' })
+  assert.equal(missing.status, 403)
+  assert.equal((await missing.json()).code, 'CSRF_REQUIRED')
+
+  const token = await csrfFor(handler)
+  const wrong = await postJson(handler, '/bind', { botSid: 'qq:10001', guildId: 'g1' }, 'bad-token')
+  assert.equal(wrong.status, 403)
+
+  const wrongType = await handler(new Request('http://local/api/qq-channel/bind', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', 'X-QQ-Channel-CSRF': token },
+    body: JSON.stringify({ botSid: 'qq:10001', guildId: 'g1' }),
+  }))
+  assert.equal(wrongType.status, 415)
 })
 
 test('WebUI bind chooses a feed channel and saves target', async () => {
   const { handler, store } = setupApi()
-  const response = await handler(new Request('http://local/api/qq-channel/bind', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ botSid: 'qq:10001', guildId: 'g1' }),
-  }))
+  const token = await csrfFor(handler)
+  const response = await postJson(handler, '/bind', { botSid: 'qq:10001', guildId: 'g1' }, token)
   const body = await response.json()
   assert.equal(body.success, true, body.message)
   assert.equal(body.data.guildId, 'g1')
@@ -71,11 +104,8 @@ test('WebUI bind chooses a feed channel and saves target', async () => {
 
 test('WebUI rejects an empty target list', async () => {
   const { handler } = setupApi()
-  const response = await handler(new Request('http://local/api/qq-channel/targets', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ botSid: 'qq:10001', targets: [{ guildId: '' }] }),
-  }))
+  const token = await csrfFor(handler)
+  const response = await postJson(handler, '/targets', { botSid: 'qq:10001', targets: [{ guildId: '' }] }, token)
   const body = await response.json()
   assert.equal(response.status, 400)
   assert.equal(body.success, false)
@@ -90,11 +120,8 @@ test('WebUI searches guilds and adds one by channel id', async () => {
   assert.equal(searchBody.data.items[0].memberCount, 3)
   assert.equal(searchBody.data.hasMore, true)
 
-  const addResponse = await handler(new Request('http://local/api/qq-channel/guild-add', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ botSid: 'qq:10001', guildId: '123456789' }),
-  }))
+  const token = await csrfFor(handler)
+  const addResponse = await postJson(handler, '/guild-add', { botSid: 'qq:10001', guildId: '123456789' }, token)
   const addBody = await addResponse.json()
   assert.equal(addBody.success, true)
   assert.equal(addBody.data.name, '手动频道')
