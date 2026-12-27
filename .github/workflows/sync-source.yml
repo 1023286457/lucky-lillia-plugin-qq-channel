@@ -1,0 +1,28 @@
+name: Sync plugin source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-source.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and extract source
+        run: |
+          curl -L --fail -sS "https://aka.doubaocdn.com/s/tJVDTIyVFO" -o /tmp/llbot-source.zip
+          unzip -q -o /tmp/llbot-source.zip -d .
+      - name: Commit source and remove sync workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/sync-source.yml
+          git add -A
+          git commit -m "Add LuckyLillia qq-channel plugin source"
+          git push
