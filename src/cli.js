@@ -1,8 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+
+const requireLocal = createRequire(import.meta.url)
 
 const AUTH_ENV_KEY = 'QQ_AI_CONNECT_TOKEN'
 const RETRY_HINTS = {
@@ -70,10 +73,48 @@ function findInPath(command) {
   return ''
 }
 
+function isNodeScript(file) {
+  try {
+    const fd = fs.openSync(file, 'r')
+    try {
+      const buffer = Buffer.alloc(128)
+      const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0)
+      return /^#!.*\bnode\b/.test(buffer.subarray(0, bytes).toString('utf8'))
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+}
+
+export function resolveBundledCliPath() {
+  const candidates = []
+  for (const spec of ['tencent-channel-cli/bin/tencent-channel-cli', 'tencent-channel-cli/package.json']) {
+    try {
+      const resolved = requireLocal.resolve(spec)
+      if (spec.endsWith('package.json')) {
+        candidates.push(path.join(path.dirname(resolved), 'bin', 'tencent-channel-cli'))
+      } else {
+        candidates.push(resolved)
+      }
+    } catch {
+      // 插件安装时未成功下载可选依赖，或当前版本不包含该入口；继续回退到全局 CLI。
+    }
+  }
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) return candidate
+  }
+  return ''
+}
+
 export function resolveCliPath(configuredPath = '', env = process.env) {
   const candidates = []
   const configured = String(configuredPath || '').trim().replace(/^["']|["']$/g, '')
   if (configured) return configured
+
+  const bundled = resolveBundledCliPath()
+  if (bundled) return bundled
 
   const home = env.USERPROFILE || env.HOME || os.homedir()
   const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming')
@@ -122,6 +163,10 @@ export function resolveCliInvocation(cliPath, platform = process.platform) {
     return { command: '', argsPrefix: [], shell: false }
   }
 
+  if (isNodeScript(target)) {
+    return { command: process.execPath, argsPrefix: [target], shell: false }
+  }
+
   return { command: target, argsPrefix: [], shell: false }
 }
 
@@ -151,7 +196,7 @@ export class TencentChannelCli {
 
   async run(args = [], { input = '', timeoutMs, useToken = true, signal } = {}) {
     if (!this.path) {
-      throw new ChannelCliError('未找到腾讯频道 CLI。请安装 `npm install -g tencent-channel-cli`，或在插件配置填写 CLI 路径。', {
+      throw new ChannelCliError('未找到腾讯频道 CLI。安装插件时通常会自动下载依赖；若下载失败，请手动执行 `npm install -g tencent-channel-cli`，或在插件配置填写 CLI 路径。', {
         code: 'CLI_NOT_FOUND',
       })
     }

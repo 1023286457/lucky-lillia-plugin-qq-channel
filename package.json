@@ -1,6 +1,6 @@
 {
   "name": "llbot-plugin-qq-channel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "LLBot 腾讯频道：Token 或官方 CLI 扫码授权，支持频道/版块、发帖、评论、点赞、删帖和成员管理。",
   "type": "module",
   "main": "src/index.js",
@@ -41,6 +41,9 @@
   },
   "peerDependencies": {
     "@luckylillia-dev/plugin-sdk": "^1.1.0"
+  },
+  "optionalDependencies": {
+    "tencent-channel-cli": "^1.0.10"
   },
   "devDependencies": {
     "@luckylillia-dev/plugin-sdk": "^1.3.3"

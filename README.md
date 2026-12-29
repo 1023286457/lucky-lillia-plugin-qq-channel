@@ -2,7 +2,7 @@
 
 面向 **LLBot** 的独立腾讯频道管理插件。它与 AstrBot 旧版 `astrbot_plugin_qq_channel` 完全分离：旧目录、旧配置和旧数据不会被修改或覆盖。
 
-当前版本：**0.1.1**。
+当前版本：**0.1.2**。
 
 ## 功能范围
 
@@ -48,23 +48,26 @@ QQ_AI_CONNECT_TOKEN
 
 ## 安装 CLI 运行环境
 
-插件不内置 `tencent-channel-cli` 的可执行文件，也不会在安装插件时执行 npm 安装脚本。请在运行 LLBot 的机器上安装官方 CLI：
+插件已把 `tencent-channel-cli` 声明为 `optionalDependencies`：
+
+- 通过 LLBot 插件市场或本地 ZIP 安装插件时，LLBot 安装器会自动解析并下载 `tencent-channel-cli` 及当前平台二进制到插件自己的 `node_modules`，**通常不需要手动安装**。
+- 如果安装时依赖下载失败（网络、镜像源或平台包不可用），插件仍会继续安装；此时先在 LLBot 所在机器手动安装官方 CLI，插件会自动回退到本机 CLI：
 
 ```bash
 npm install -g tencent-channel-cli
 ```
 
-如果 CLI 不在 PATH，可在插件配置“CLI 路径”中填写完整路径，例如 Windows：
+也可以手动下载后，在插件配置“CLI 路径”中填写完整路径，例如 Windows：
 
 ```text
 C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-win32-x64\bin\tencent-channel-cli.exe
 ```
 
-也可以填写 npm 生成的 `tencent-channel-cli.cmd`：插件会解析出同目录下的原生 `.exe` 或 `tencent-channel-cli` Node 入口并直接启动，**不会通过 cmd/PowerShell 解析用户参数**，避免命令注入。插件留空时会尝试 PATH、npm 全局目录、`%USERPROFILE%\qqcli` 等常见位置。
+也可以填写 npm 生成的 `tencent-channel-cli.cmd`：插件会解析出同目录下的原生 `.exe` 或 `tencent-channel-cli` Node 入口并直接启动，**不会通过 cmd/PowerShell 解析用户参数**，避免命令注入。查找顺序为：插件配置的手动路径 → 插件自带的 `node_modules` 依赖 → 全局 npm 目录/PATH。插件不会在安装时执行任何生命周期脚本。
 
 ## 独立管理页
 
-安装并启用后，LLBot 侧边栏会出现“腾讯频道”页面（版本 `0.1.1`）。页面分为：
+安装并启用后，LLBot 侧边栏会出现“腾讯频道”页面（版本 `0.1.2`）。页面分为：
 
 - **登录与 Token**：切换自动/Token/扫码模式、编辑 CLI 路径和密钥、生成二维码、轮询扫码结果、查看 CLI/登录状态。
 - **频道与位置**：读取频道和版块、按频道号添加频道、按名称搜索频道并添加、绑定或切换主位置、追加/移除发帖位置。
@@ -87,7 +90,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-wi
 
    ```powershell
    Compress-Archive -Path src,webui,docs,README.md,LICENSE,package.json `
-     -DestinationPath ..\llbot-plugin-qq-channel-0.1.1.zip -Force
+     -DestinationPath ..\llbot-plugin-qq-channel-0.1.2.zip -Force
    ```
 
 3. 打开 LLBot WebUI。
@@ -104,7 +107,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-wi
 npm install llbot-plugin-qq-channel
 ```
 
-发布到 npm 后，也可以在 LLBot 插件市场搜索安装（当前 npm 版本为 0.1.1，市场收录状态以 LLBot 插件市场为准）。
+发布到 npm 后，也可以在 LLBot 插件市场搜索安装（当前 npm 版本为 0.1.2，市场收录状态以 LLBot 插件市场为准）。
 
 ## 配置项
 
@@ -201,6 +204,7 @@ Token 只通过当前 CLI 子进程环境变量传递，不写入操作记录、
 - 发帖只作用于当前主位置，不批量向全部绑定位置发送。
 - 删帖和踢人需要在指令末尾明确写“确认”；成员操作只接受精确昵称或用户 ID，歧义时拒绝执行。
 - CLI 调用只使用 `spawn`/`execFile` 参数数组且 `shell:false`；Windows 下自动绕开 `.cmd` 的 `cmd.exe` 参数解析，改用原生 `.exe` 或 Node 入口。
+- `tencent-channel-cli` 作为可选依赖由 LLBot 安装器自动下载和展开，不执行任何安装期生命周期脚本；下载失败时插件仍可安装并回退到手动 CLI。
 - WebUI 接口位于 LLBot 登录态之后；修改类请求额外要求 JSON Content-Type 和独立 CSRF 令牌。
 - 写操作遇到限流时不会自动重试，避免网络超时时重复发帖、评论或踢人；请先查询结果再决定是否重试。
 - 插件不会读取或转发 QQ 消息中的验证码、Token、密码等内容。
