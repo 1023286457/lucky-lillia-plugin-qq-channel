@@ -503,7 +503,7 @@ function ManagerPage() {
     h('div', { className: 'qqc-hero' },
       h('div', null,
         h('h2', { className: 'qqc-title' }, '腾讯频道'),
-        h('p', { className: 'qqc-sub' }, 'Token 与扫码授权、频道版块绑定、发帖位置和最近操作记录。版本 0.1.2。')),
+        h('p', { className: 'qqc-sub' }, 'Token 与扫码授权、频道版块绑定、发帖位置和最近操作记录。版本 0.1.3。')),
       h('div', { className: 'qqc-bot' },
         h('label', { className: 'qqc-muted' }, '管理的 LLBot 账号'),
         h('select', {

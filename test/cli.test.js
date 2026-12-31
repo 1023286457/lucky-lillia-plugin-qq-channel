@@ -46,7 +46,7 @@ test('direct Node shebang entry is launched with the host Node binary and shell 
 
 test('package declares official CLI as an optional dependency without install scripts', () => {
   const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(manifest.version, '0.1.2')
+  assert.equal(manifest.version, '0.1.3')
   assert.equal(manifest.optionalDependencies['tencent-channel-cli'], '^1.0.10')
   assert.equal(manifest.scripts?.postinstall, undefined)
   assert.equal(manifest.scripts?.preinstall, undefined)

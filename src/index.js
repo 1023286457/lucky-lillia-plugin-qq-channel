@@ -52,7 +52,7 @@ export const Config = Schema.object({
 })
 
 const COMMAND_HELP = [
-  '📣 腾讯频道 v0.1.2',
+  '📣 腾讯频道 v0.1.3',
   '',
   '【登录与状态】',
   '频道登录 [重新]｜频道登录完成｜频道状态',

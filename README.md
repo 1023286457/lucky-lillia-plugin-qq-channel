@@ -2,7 +2,7 @@
 
 面向 **LLBot** 的独立腾讯频道管理插件。它与 AstrBot 旧版 `astrbot_plugin_qq_channel` 完全分离：旧目录、旧配置和旧数据不会被修改或覆盖。
 
-当前版本：**0.1.2**。
+当前版本：**0.1.3**。
 
 ## 功能范围
 
@@ -67,7 +67,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-wi
 
 ## 独立管理页
 
-安装并启用后，LLBot 侧边栏会出现“腾讯频道”页面（版本 `0.1.2`）。页面分为：
+安装并启用后，LLBot 侧边栏会出现“腾讯频道”页面（版本 `0.1.3`）。页面分为：
 
 - **登录与 Token**：切换自动/Token/扫码模式、编辑 CLI 路径和密钥、生成二维码、轮询扫码结果、查看 CLI/登录状态。
 - **频道与位置**：读取频道和版块、按频道号添加频道、按名称搜索频道并添加、绑定或切换主位置、追加/移除发帖位置。
@@ -90,7 +90,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-wi
 
    ```powershell
    Compress-Archive -Path src,webui,docs,README.md,LICENSE,package.json `
-     -DestinationPath ..\llbot-plugin-qq-channel-0.1.2.zip -Force
+     -DestinationPath ..\llbot-plugin-qq-channel-0.1.3.zip -Force
    ```
 
 3. 打开 LLBot WebUI。
@@ -107,7 +107,7 @@ C:\Users\你的用户名\AppData\Roaming\npm\node_modules\tencent-channel-cli-wi
 npm install llbot-plugin-qq-channel
 ```
 
-发布到 npm 后，也可以在 LLBot 插件市场搜索安装（当前 npm 版本为 0.1.2，市场收录状态以 LLBot 插件市场为准）。
+发布到 npm 后，也可以在 LLBot 插件市场搜索安装（当前 npm 版本为 0.1.3，市场收录状态以 LLBot 插件市场为准）。
 
 ## 配置项
 
@@ -239,3 +239,22 @@ npm test
 ## 许可证
 
 沿用旧插件的 **CC BY-NC-ND 4.0** 许可证，详见 `LICENSE`。
+
+### 版权声明
+
+> 版权所有 © 2026 简单么么熊，保留一切权利。
+> 本插件（`llbot-plugin-qq-channel`）及其全部源码、文档、图标与配套素材的一切权利归作者 简单么么熊 所有。
+> 禁止商业使用、售卖、打包收费；
+> 禁止分发修改版、改编版或编译后的衍生版本（含反编译、二次打包与换名发布）；
+> 未经作者许可，不得将改动后的版本对外发布，个人自用修改不受限制；
+> 转载请保留本声明与作者署名；商用、二次开发或集成分发请先取得授权（QQ：1023286457）。
+
+---
+
+<div align="center">
+
+如果觉得好用，欢迎给简单么么熊点一颗 ⭐。
+
+[提交记录](https://github.com/1023286457/lucky-lillia-plugin-qq-channel/commits/main) · [反馈问题](https://github.com/1023286457/lucky-lillia-plugin-qq-channel/issues) · [QQ AI互联](https://connect.qq.com/ai) · [CC BY-NC-ND 4.0](LICENSE) · [免责声明](https://docs.qq.com/doc/DZGViZmVZREVBY3pY)
+
+</div>
